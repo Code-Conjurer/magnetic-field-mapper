@@ -87,24 +87,6 @@ class MainActivity : Activity(), SensorEventListener {
             rec.text = if (renderer.recording) "Recording" else "Paused"
             rec.isActivated = renderer.recording
         }
-        val mode = findViewById<Button>(R.id.mode)
-        mode.setOnClickListener {
-            renderer.view = (renderer.view + 1) % 3
-            renderer.viewDirty = true
-            mode.text = when (renderer.view) {
-                FieldRenderer.VIEW_SOURCES -> "View: sources"
-                FieldRenderer.VIEW_CELLS -> "View: cells"
-                else -> "View: anomaly"
-            }
-        }
-        val grid = findViewById<Button>(R.id.grid)
-        grid.setOnClickListener {
-            glView.queueEvent {
-                renderer.cycleGrid()
-                val cm = (renderer.map.vox * 100).roundToLong()
-                runOnUiThread { grid.text = "Grid $cm cm" }
-            }
-        }
         findViewById<Button>(R.id.clr).setOnClickListener {
             frozenBias = null // re-capture the calibration offset on the next reading
             glView.queueEvent { renderer.clearAll() }
@@ -215,7 +197,7 @@ class MainActivity : Activity(), SensorEventListener {
     fun displayRotation(): Int =
         if (Build.VERSION.SDK_INT >= 30) (display?.rotation ?: 0) else windowManager.defaultDisplay.rotation
 
-    fun postStatus(live: Float, isAnomaly: Boolean, stat: String, fit: String, locked: Boolean, lo: Float, hi: Float, mode: String) {
+    fun postStatus(live: Float, isAnomaly: Boolean, stat: String, fit: String, locked: Boolean, lo: Float, hi: Float) {
         runOnUiThread {
             tvLive.text = if (live.isNaN()) "–" else String.format(Locale.US, "%.1f", live)
             tvLiveU.text = if (isAnomaly) "µT above background" else "µT here"
@@ -224,7 +206,6 @@ class MainActivity : Activity(), SensorEventListener {
             tvFit.setTextColor(if (locked) 0xFF4FC1C6.toInt() else 0xFFF7E463.toInt())
             tvLo.text = String.format(Locale.US, "%.1f µT", lo)
             tvHi.text = String.format(Locale.US, "%.1f µT", hi)
-            tvMode.text = mode
         }
     }
 
@@ -232,8 +213,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun export() {
         glView.queueEvent {
-            val snap = renderer.map.snapshot()
-            val grid = renderer.map.vox
+            val rows = renderer.map.exportRows()
             val source = when {
                 renderer.sim -> "simulated magnet"
                 uncalibrated -> "measured: uncalibrated minus frozen bias"
@@ -241,18 +221,18 @@ class MainActivity : Activity(), SensorEventListener {
             }
             thread {
                 try {
-                    val n = snap.size / 7
-                    val sb = StringBuilder(snap.size * 9 + 400)
-                    sb.append("{\"app\":\"magnetic-field-mapper-android\",\"version\":1,\"source\":\"").append(source)
-                        .append("\",\"units\":{\"t\":\"s\",\"position\":\"m\",\"field\":\"uT\"}")
-                        .append(",\"frame\":\"ARCore world space, +Y up\",\"grid_m\":").append(grid)
-                        .append(",\"columns\":[\"t\",\"px\",\"py\",\"pz\",\"bx\",\"by\",\"bz\"],\"samples\":[")
+                    val n = rows.size / 8
+                    val sb = StringBuilder(rows.size * 9 + 400)
+                    sb.append("{\"app\":\"magnetic-field-mapper-android\",\"version\":2,\"source\":\"").append(source)
+                        .append("\",\"units\":{\"position\":\"m\",\"field\":\"uT\"}")
+                        .append(",\"frame\":\"ARCore world space, +Y up\",\"cell_m\":").append(FieldMap.VOX)
+                        .append(",\"columns\":[\"px\",\"py\",\"pz\",\"bx\",\"by\",\"bz\",\"spread\",\"n\"],\"cells\":[")
                     for (i in 0 until n) {
                         if (i > 0) sb.append(',')
                         sb.append('[')
-                        for (k in 0..6) {
+                        for (k in 0..7) {
                             if (k > 0) sb.append(',')
-                            sb.append((snap[i * 7 + k] * 10000.0).roundToLong() / 10000.0)
+                            sb.append((rows[i * 8 + k] * 10000.0).roundToLong() / 10000.0)
                         }
                         sb.append(']')
                     }
@@ -267,7 +247,7 @@ class MainActivity : Activity(), SensorEventListener {
                         ?: throw IllegalStateException("could not create file")
                     contentResolver.openOutputStream(uri)?.use { it.write(sb.toString().toByteArray()) }
                         ?: throw IllegalStateException("could not open file")
-                    toast(String.format(Locale.US, "Saved %s to Downloads (%,d samples)", name, n))
+                    toast(String.format(Locale.US, "Saved %s to Downloads (%,d cells)", name, n))
                 } catch (e: Exception) {
                     toast("Export failed: " + (e.message ?: e.javaClass.simpleName))
                 }

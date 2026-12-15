@@ -10,13 +10,17 @@ The `android/` folder is a native version that reads the magnetometer directly (
 
 https://github.com/Code-Conjurer/magnetic-field-mapper/releases/latest/download/magnetic-field-mapper.apk
 
-It uses the uncalibrated magnetometer minus a bias frozen when you start (or tap Clear), so Android's background recalibration can't shift readings mid-session. Do a figure-8 wave before tapping Clear for a good baseline. Exports go to Downloads.
+It uses the uncalibrated magnetometer minus a bias frozen when you start (or tap Clear), so Android's background recalibration can't shift readings mid-session. Do a figure-8 wave before tapping Clear for a good baseline.
 
-### Source view
+### Storage: grouped cells
 
-The default view fits point dipoles to the map and draws field lines only from the sources it finds. Nothing is drawn until some cells stand above the background by more than the detection threshold (at least 3 µT, or 5× the noise). The fit solves the background field and the dipole moments exactly for any trial positions, and refines the positions with Levenberg–Marquardt. It adds up to 3 sources, each only if it clearly improves the fit.
+Raw samples are not kept. Each reading is folded into its 5 cm cell's running average, and a cell stops accepting readings after 24, so re-sweeping a covered area costs nothing. Memory is bounded by area covered (at most 20,000 cells, about 2 MB), not by time. Export writes one row per cell: position, mean field, spread and count.
 
-**Locked** means you can stop sampling: the fit explains ≥85% of the anomaly, every source's position uncertainty is under 1.5 cm, and the sources haven't moved over 3 consecutive fits (about 3 s). After that, more samples only refine the fit.
+### Display: source fog
+
+Nothing is drawn until a localized source is found: cells must stand above the background by more than the detection threshold (at least 3 µT, or 5× the noise). The app fits point dipoles (background and moments solved exactly, positions refined with Levenberg–Marquardt, up to 3 sources). It then renders each source as coloured fog drifting along its field lines from north pole to south pole, denser and warmer where the field is stronger, fading out where it drops below the threshold.
+
+**Locked** means you can stop sampling: the fit explains ≥85% of the anomaly, each source position is within 1.5 cm, and it has held still for 3 consecutive fits.
 
 ## Web modes
 
