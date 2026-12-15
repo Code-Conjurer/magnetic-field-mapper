@@ -4,7 +4,15 @@ A single-page WebXR prototype that maps the magnetic field around you. Sweep an 
 
 Live: https://code-conjurer.github.io/magnetic-field-mapper/
 
-## Modes
+## Android app
+
+The `android/` folder is a native version that reads the magnetometer directly (no Chrome flags) and uses ARCore for tracking. GitHub Actions builds it on every push to `android/` and publishes the APK here:
+
+https://github.com/Code-Conjurer/magnetic-field-mapper/releases/latest/download/magnetic-field-mapper.apk
+
+It uses the uncalibrated magnetometer minus a bias frozen when you start (or tap Clear), so Android's background recalibration can't shift readings mid-session. Do a figure-8 wave before tapping Clear for a good baseline. Exports go to Downloads.
+
+## Web modes
 
 - **Start AR mapping**: real magnetometer readings, rotated into room coordinates using WebXR pose tracking.
 - **AR with simulated magnet**: places a virtual 3 A·m² bar magnet about 60 cm in front of you. Needs WebXR only.
