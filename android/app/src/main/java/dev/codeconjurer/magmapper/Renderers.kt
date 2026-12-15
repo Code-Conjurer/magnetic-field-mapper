@@ -78,79 +78,109 @@ void main() { gl_FragColor = texture2D(sTexture, v_TexCoord); }
     }
 }
 
-/** Soft, premultiplied point sprites for the fog. */
+/** Large camera-facing cloud billboards with a procedural lumpy texture. */
 class FogRenderer {
     private var prog = 0
-    private var uVP = 0
-    private var uScale = 0
-    private var vbo = 0
+    private var uView = 0
+    private var uProj = 0
+    private var quadVbo = 0
+    private var instVbo = 0
     private lateinit var buf: FloatBuffer
 
     fun create(max: Int) {
         prog = Gl.program(VS, FS)
-        uVP = GLES30.glGetUniformLocation(prog, "uVP")
-        uScale = GLES30.glGetUniformLocation(prog, "uScale")
-        val ids = IntArray(1)
-        GLES30.glGenBuffers(1, ids, 0)
-        vbo = ids[0]
-        buf = Gl.floats(max * 8)
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo)
-        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, max * 8 * 4, null, GLES30.GL_DYNAMIC_DRAW)
+        uView = GLES30.glGetUniformLocation(prog, "uView")
+        uProj = GLES30.glGetUniformLocation(prog, "uProj")
+        val ids = IntArray(2)
+        GLES30.glGenBuffers(2, ids, 0)
+        quadVbo = ids[0]; instVbo = ids[1]
+        val quad = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, quadVbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, quad.size * 4, Gl.floats(quad), GLES30.GL_STATIC_DRAW)
+        buf = Gl.floats(max * STRIDE)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instVbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, max * STRIDE * 4, null, GLES30.GL_DYNAMIC_DRAW)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     }
 
-    /** data: position(3), premultiplied colour(4), size in metres(1) per particle. */
-    fun draw(vp: FloatArray, pixelScale: Float, data: FloatArray, count: Int) {
+    /** data per puff: position(3), premultiplied colour(4), half width(1), half height(1), seed(1). */
+    fun draw(view: FloatArray, proj: FloatArray, data: FloatArray, count: Int) {
         if (count <= 0) return
         buf.clear()
-        buf.put(data, 0, count * 8)
+        buf.put(data, 0, count * STRIDE)
         buf.position(0)
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo)
-        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, count * 8 * 4, buf)
         GLES30.glUseProgram(prog)
-        GLES30.glUniformMatrix4fv(uVP, 1, false, vp, 0)
-        GLES30.glUniform1f(uScale, pixelScale)
+        GLES30.glUniformMatrix4fv(uView, 1, false, view, 0)
+        GLES30.glUniformMatrix4fv(uProj, 1, false, proj, 0)
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, quadVbo)
         GLES30.glEnableVertexAttribArray(0)
-        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 32, 0)
-        GLES30.glEnableVertexAttribArray(1)
-        GLES30.glVertexAttribPointer(1, 4, GLES30.GL_FLOAT, false, 32, 12)
-        GLES30.glEnableVertexAttribArray(2)
-        GLES30.glVertexAttribPointer(2, 1, GLES30.GL_FLOAT, false, 32, 28)
+        GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 8, 0)
+        GLES30.glVertexAttribDivisor(0, 0)
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instVbo)
+        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, count * STRIDE * 4, buf)
+        val bytes = STRIDE * 4
+        GLES30.glEnableVertexAttribArray(1); GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, bytes, 0)
+        GLES30.glEnableVertexAttribArray(2); GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, bytes, 12)
+        GLES30.glEnableVertexAttribArray(3); GLES30.glVertexAttribPointer(3, 2, GLES30.GL_FLOAT, false, bytes, 28)
+        GLES30.glEnableVertexAttribArray(4); GLES30.glVertexAttribPointer(4, 1, GLES30.GL_FLOAT, false, bytes, 36)
+        for (loc in 1..4) GLES30.glVertexAttribDivisor(loc, 1)
+
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDepthMask(false)
+        GLES30.glDisable(GLES30.GL_CULL_FACE)
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
-        GLES30.glDrawArrays(GLES30.GL_POINTS, 0, count)
+        GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLE_STRIP, 0, 4, count)
         GLES30.glDisable(GLES30.GL_BLEND)
         GLES30.glDepthMask(true)
-        for (loc in 0..2) GLES30.glDisableVertexAttribArray(loc)
+        for (loc in 0..4) { GLES30.glVertexAttribDivisor(loc, 0); GLES30.glDisableVertexAttribArray(loc) }
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     }
 
-    private companion object {
-        const val VS = """#version 300 es
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec4 aCol;
-layout(location = 2) in float aSize;
-uniform mat4 uVP;
-uniform float uScale;
+    companion object {
+        const val STRIDE = 10
+        private const val VS = """#version 300 es
+layout(location = 0) in vec2 aCorner;
+layout(location = 1) in vec3 iPos;
+layout(location = 2) in vec4 iCol;
+layout(location = 3) in vec2 iHalf;
+layout(location = 4) in float iSeed;
+uniform mat4 uView;
+uniform mat4 uProj;
+out vec2 vUV;
 out vec4 vCol;
+out float vSeed;
 void main() {
-  vec4 c = uVP * vec4(aPos, 1.0);
-  gl_Position = c;
-  gl_PointSize = clamp(uScale * aSize / max(c.w, 0.05), 1.0, 256.0);
-  vCol = aCol;
+  vec4 v = uView * vec4(iPos, 1.0);
+  v.xy += aCorner * iHalf;
+  gl_Position = uProj * v;
+  vUV = aCorner;
+  vCol = iCol;
+  vSeed = iSeed;
 }
 """
-        const val FS = """#version 300 es
-precision mediump float;
+        private const val FS = """#version 300 es
+precision highp float;
+in vec2 vUV;
 in vec4 vCol;
+in float vSeed;
 out vec4 o;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main() {
-  vec2 d = gl_PointCoord * 2.0 - 1.0;
-  float r2 = dot(d, d);
+  float r2 = dot(vUV, vUV);
   if (r2 > 1.0) discard;
-  o = vCol * exp(-r2 * 3.0);
+  vec2 q = vUV * 2.0 + vec2(vSeed * 13.7, vSeed * 7.3);
+  float cl = 0.55 * n(q) + 0.30 * n(q * 2.1 + 3.1) + 0.15 * n(q * 4.3 + 7.7);
+  float a = exp(-r2 * 2.2) * smoothstep(0.2, 0.8, cl + 0.35 * (1.0 - r2));
+  o = vCol * a;
 }
 """
     }

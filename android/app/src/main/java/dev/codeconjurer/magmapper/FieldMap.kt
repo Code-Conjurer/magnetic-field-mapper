@@ -16,6 +16,9 @@ class FieldMap {
         const val MAX = 20_000     // cells (≈ 2.5 m³ at 5 cm); about 2 MB at most
         const val CAP = 24         // samples per cell before it counts as covered
         const val VOX = 0.05f
+        const val CX = 0.20f       // fog block width/depth (m)
+        const val CY = 0.10f       // fog block height (m)
+        const val SPREAD = 2       // rings of fog grown sideways past the sampled area
     }
 
     private class Cell(val ix: Int, val iy: Int, val iz: Int) {
@@ -76,35 +79,83 @@ class FieldMap {
     }
 
     /**
-     * A compact, allocation-free lookup of every cell's mean field plus a colour
+     * The fog grid: fine cells merged into coarse 20 × 10 × 20 cm blocks (wide and
+     * flat), then grown sideways by [SPREAD] rings so the fog reaches past where you
+     * sampled, fading out ring by ring. Each block holds a mean field and a colour
      * value t in 0..1: strength above the background (anomaly) or total strength.
      */
     fun grid(anomaly: Boolean): CellGrid {
         dirty = false
         val n = list.size
-        val g = CellGrid(n, VOX)
         val bg = if (anomaly) background() else null
         val vals = FloatArray(n)
+        val mean = FloatArray(3 * n)
         for (i in 0 until n) {
             val c = list[i]
             val bx = (c.bx / c.n).toFloat(); val by = (c.by / c.n).toFloat(); val bz = (c.bz / c.n).toFloat()
-            g.put(i, c.ix, c.iy, c.iz, bx, by, bz)
+            mean[3 * i] = bx; mean[3 * i + 1] = by; mean[3 * i + 2] = bz
             var x = bx; var y = by; var z = bz
             if (bg != null) { x -= bg[0]; y -= bg[1]; z -= bg[2] }
             vals[i] = sqrt(x * x + y * y + z * z)
         }
         val s = vals.copyOf().also { it.sort() }
         fun pct(p: Float) = s[min(n - 1, (p * (n - 1)).toInt())]
+        var lo: Float; var hi: Float
         if (anomaly) {
-            g.lo = 0f
-            g.hi = if (n > 0) max(5f, pct(0.97f)) else 5f
+            lo = 0f
+            hi = if (n > 0) max(5f, pct(0.97f)) else 5f
         } else {
-            g.lo = if (n > 0) pct(0.03f) else 40f
-            g.hi = if (n > 0) pct(0.97f) else 60f
-            if (g.hi - g.lo < 5f) { val mid = (g.hi + g.lo) / 2; g.lo = mid - 2.5f; g.hi = mid + 2.5f }
+            lo = if (n > 0) pct(0.03f) else 40f
+            hi = if (n > 0) pct(0.97f) else 60f
+            if (hi - lo < 5f) { val mid = (hi + lo) / 2; lo = mid - 2.5f; hi = mid + 2.5f }
         }
-        for (i in 0 until n) g.t[i] = ((vals[i] - g.lo) / (g.hi - g.lo)).coerceIn(0f, 1f)
-        g.bg = bg
+
+        // Merge fine cells into coarse blocks: [bx, by, bz, t, count, fade, ix, iy, iz]
+        val blocks = LinkedHashMap<Long, FloatArray>()
+        for (i in 0 until n) {
+            val c = list[i]
+            val ix = floor((c.ix + 0.5f) * VOX / CX).toInt()
+            val iy = floor((c.iy + 0.5f) * VOX / CY).toInt()
+            val iz = floor((c.iz + 0.5f) * VOX / CX).toInt()
+            val e = blocks.getOrPut(CellGrid.key(ix, iy, iz)) {
+                floatArrayOf(0f, 0f, 0f, 0f, 0f, 1f, ix.toFloat(), iy.toFloat(), iz.toFloat())
+            }
+            e[0] += mean[3 * i]; e[1] += mean[3 * i + 1]; e[2] += mean[3 * i + 2]
+            e[3] += ((vals[i] - lo) / (hi - lo)).coerceIn(0f, 1f)
+            e[4] += 1f
+        }
+        for (e in blocks.values) { val k = e[4]; e[0] /= k; e[1] /= k; e[2] /= k; e[3] /= k; e[4] = 1f }
+
+        // Grow sideways: each ring takes the average of its filled horizontal neighbours.
+        for (ring in 1..SPREAD) {
+            val pending = HashMap<Long, FloatArray>()
+            for (e in blocks.values) {
+                val ix = e[6].toInt(); val iy = e[7].toInt(); val iz = e[8].toInt()
+                for (dx in -1..1) for (dz in -1..1) {
+                    if (dx == 0 && dz == 0) continue
+                    val k = CellGrid.key(ix + dx, iy, iz + dz)
+                    if (blocks.containsKey(k)) continue
+                    val p = pending.getOrPut(k) {
+                        floatArrayOf(0f, 0f, 0f, 0f, 0f, 1f - ring / (SPREAD + 1f), (ix + dx).toFloat(), iy.toFloat(), (iz + dz).toFloat())
+                    }
+                    p[0] += e[0]; p[1] += e[1]; p[2] += e[2]; p[3] += e[3]; p[4] += 1f
+                }
+            }
+            for ((k, p) in pending) {
+                val c = p[4]; p[0] /= c; p[1] /= c; p[2] /= c; p[3] /= c; p[4] = 1f
+                blocks[k] = p
+            }
+        }
+
+        val g = CellGrid(blocks.size, CX, CY, CX)
+        var i = 0
+        for (e in blocks.values) {
+            g.put(i, e[6].toInt(), e[7].toInt(), e[8].toInt(), e[0], e[1], e[2])
+            g.t[i] = e[3]
+            g.fade[i] = e[5]
+            i++
+        }
+        g.lo = lo; g.hi = hi; g.bg = bg
         return g
     }
 
@@ -125,8 +176,8 @@ class FieldMap {
     }
 }
 
-/** Open-addressing table from cell index to that cell's mean field and colour value. */
-class CellGrid(val n: Int, val vox: Float) {
+/** Open-addressing table from block index to that block's mean field, colour value and edge fade. */
+class CellGrid(val n: Int, val vx: Float, val vy: Float, val vz: Float) {
     companion object {
         private const val EMPTY = Long.MIN_VALUE
         fun key(ix: Int, iy: Int, iz: Int): Long =
@@ -138,6 +189,7 @@ class CellGrid(val n: Int, val vox: Float) {
     private val slot: IntArray
     val b = FloatArray(3 * n)
     val t = FloatArray(n)
+    val fade = FloatArray(n)
     val idx = IntArray(3 * n)
     var lo = 0f
     var hi = 1f

@@ -15,7 +15,7 @@ import kotlin.math.sqrt
 
 class FieldRenderer(private val act: MainActivity) : GLSurfaceView.Renderer {
     companion object {
-        const val PARTICLES = 1800
+        const val PARTICLES = 450
     }
 
     @Volatile var session: Session? = null
@@ -30,7 +30,8 @@ class FieldRenderer(private val act: MainActivity) : GLSurfaceView.Renderer {
     private val bg = BackgroundRenderer()
     private val fogGl = FogRenderer()
     private val fog = FogField(PARTICLES)
-    private val fogData = FloatArray(PARTICLES * 8)
+    private val fogData = FloatArray(PARTICLES * FogRenderer.STRIDE)
+    private val camPos = FloatArray(3)
     private var texSession: Session? = null
     private var vpW = 1
     private var vpH = 1
@@ -99,6 +100,7 @@ class FieldRenderer(private val act: MainActivity) : GLSurfaceView.Renderer {
         val tracking = cam.trackingState == TrackingState.TRACKING
         if (tracking) {
             val pose = cam.displayOrientedPose
+            camPos[0] = pose.tx(); camPos[1] = pose.ty(); camPos[2] = pose.tz()
             var b: FloatArray? = null
             if (sim) {
                 if (!dipPlaced) placeDipole(pose)
@@ -118,8 +120,8 @@ class FieldRenderer(private val act: MainActivity) : GLSurfaceView.Renderer {
             }
         }
 
-        // Refresh the cell lookup a few times a second when cells change.
-        if ((map.dirty || gridDirty) && frameN % 15 == 0) {
+        // Rebuild the fog grid about once a second when cells change.
+        if ((map.dirty || gridDirty) && frameN % 30 == 0) {
             gridDirty = false
             grid = if (map.cellCount > 0) map.grid(anomaly) else null
         }
@@ -128,8 +130,8 @@ class FieldRenderer(private val act: MainActivity) : GLSurfaceView.Renderer {
             cam.getProjectionMatrix(proj, 0, 0.01f, 50f)
             cam.getViewMatrix(view, 0)
             Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
-            val count = fog.update(g, dt, fogData)
-            fogGl.draw(vp, vpH * proj[5] / 2f, fogData, count)
+            val count = fog.update(g, dt, camPos, fogData)
+            fogGl.draw(view, proj, fogData, count)
         }
 
         // Live reading: how far the field here stands above the background.

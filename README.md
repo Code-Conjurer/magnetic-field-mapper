@@ -18,7 +18,7 @@ Raw samples are not kept. Each reading is folded into its 5 cm cell's running av
 
 ### Display: fog from readings
 
-Every sampled cell feeds the fog. Particles appear inside sampled cells, drift along the measured field direction (blended between neighbouring cells), and fade out at the edge of the sampled area. They're denser, faster and warmer in colour where the field is stronger. **Colour: anomaly** (default) scales colour by how far each cell stands above the median background, so local sources stand out; **Colour: total** scales by total field strength.
+Every sampled cell feeds the fog. Cells are merged into wide, flat 20 × 10 × 20 cm blocks, and the block grid is grown two rings sideways, so the fog reaches about 40 cm past where you sampled, thinning out at the edges. About 450 large cloud puffs (40–70 cm wide, procedurally textured billboards) drift along the measured field direction. They're denser, faster and warmer in colour where the field is stronger, and they fade when they get within a metre of the camera. **Colour: anomaly** (default) scales colour by how far the field stands above the median background; **Colour: total** scales by total strength.
 
 ## Web modes
 
