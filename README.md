@@ -1,0 +1,43 @@
+# Magnetic field mapper
+
+A single-page WebXR prototype that maps the magnetic field around you. Sweep an Android phone through a space: each magnetometer reading is pinned to the phone's tracked position, binned into a 3D grid and drawn as arrows anchored in the room.
+
+Live: https://code-conjurer.github.io/magnetic-field-mapper/
+
+## Modes
+
+- **Start AR mapping**: real magnetometer readings, rotated into room coordinates using WebXR pose tracking.
+- **AR with simulated magnet**: places a virtual 3 A·m² bar magnet about 60 cm in front of you. Needs WebXR only.
+- **Preview, no AR**: a virtual sensor sweeps a Lissajous path around a simulated magnet. Runs on any device.
+
+## Requirements for AR
+
+- Android phone with Chrome and Google Play Services for AR (ARCore)
+- For real readings: enable **Generic Sensor Extra Classes** in `chrome://flags` and relaunch Chrome
+- Served over HTTPS (GitHub Pages is fine)
+
+iOS Safari has neither WebXR AR nor the raw Magnetometer API, so only the preview runs there.
+
+## Controls
+
+- **Recording / Paused**: toggles sample capture
+- **View: total / anomaly**: anomaly subtracts the per-axis median of all cells
+- **Grid**: 3, 5 or 10 cm cells; re-bins from raw samples
+- **Export**: JSON of every raw sample
+
+## Export format
+
+```json
+{
+  "units": {"t": "s", "position": "m", "field": "uT"},
+  "frame": "WebXR local reference space, +Y up",
+  "columns": ["t", "px", "py", "pz", "bx", "by", "bz"],
+  "samples": [[0.016, 0.01, -0.02, 0.03, 12.1, -47.9, -18.3], ...]
+}
+```
+
+## Known limits
+
+- Android may recalibrate the compass mid-session, shifting readings.
+- The magnetometer sits a few cm from the camera; the phone's own parts bias it.
+- Only static fields map cleanly; mains-frequency fields and moving metal blur.

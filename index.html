@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Magnetic field mapper</title>
+<meta name="claude:search" content="A WebXR prototype that maps the magnetic field around you. Sweep an Android phone through a space to record magnetometer readings with AR position tracking, then see them as coloured 3D arrows anchored in the room. Includes a simulated-magnet 3D preview that runs on any device and JSON export of raw samples. Also called an AR magnetometer, magnetic field visualizer or field map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--bg2:#121d47;--ink:#eef1ff;--dim:#a9b3dd;--acc:#f7e463;--hot:#e8452c;--cool:#4fc1c6;--line:#26336b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0 0 .45em}
+h1{font-size:clamp(34px,6vw,52px);font-weight:800}
+h2{font-size:clamp(24px,3.4vw,32px);font-weight:700}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+button{font:600 16px/1 "Red Hat Text",system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg2);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.pri{background:var(--acc);color:#0b1433;border-color:var(--acc)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="landing">
+<style>
+.hero{display:grid;gap:clamp(20px,3vw,40px);grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-areas:"t p" "c p";align-items:start}
+.hero .t{grid-area:t}.hero .c{grid-area:c}
+#field{grid-area:p;width:100%;height:auto;aspect-ratio:4/3;display:block}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "p" "c"}#field{max-height:36vh}}
+.lede{font-size:18px;color:var(--dim);max-width:34em;margin:0}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}
+.checks{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
+.checks li{display:flex;justify-content:space-between;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.checks b{font-weight:600}.checks span{color:var(--dim)}
+.checks .ok{color:var(--cool)}.checks .no{color:var(--hot)}
+#msg{font-size:15px;margin-top:12px}
+</style>
+<section class="band"><div class="wrap hero">
+<div class="t">
+<h1>Magnetic field mapper</h1>
+<p class="lede">Sweep your phone through a space. Each magnetometer reading is pinned to where the phone was, binned into a 3D grid and drawn as arrows that stay anchored in the room.</p>
+</div>
+<svg id="field" viewBox="0 0 400 300" role="img" aria-label="Field lines curving from the north pole of a bar magnet around to its south pole"></svg>
+<div class="c">
+<div class="acts">
+<button class="pri" id="goAR" disabled>Start AR mapping</button>
+<button id="goSim" disabled>AR with simulated magnet</button>
+<button id="goPrev">Preview, no AR</button>
+<button id="expL" hidden>Export last session</button>
+</div>
+<ul class="checks">
+<li><b>Secure page (HTTPS)</b><span id="ckSec">Checking…</span></li>
+<li><b>WebXR augmented reality</b><span id="ckXR">Checking…</span></li>
+<li><b>Raw magnetometer</b><span id="ckMag">Checking…</span></li>
+</ul>
+<p id="msg" class="lede"></p>
+</div>
+</div></section>
+
+<style>
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:clamp(24px,4vw,56px)}
+.cols ol,.cols ul{padding-left:1.2em;margin:0}.cols li{margin-bottom:.6em}
+.cols p{margin:0 0 .8em}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;background:var(--bg);padding:1px 6px;border-radius:5px;overflow-wrap:anywhere}
+.alt{background:var(--bg2)}
+.note{color:var(--dim)}
+</style>
+<section class="band alt"><div class="wrap cols">
+<div><h2>Set up the phone</h2><ol>
+<li>Use an Android phone with Chrome and Google Play Services for AR installed.</li>
+<li>Open <code>chrome://flags</code>, enable <b>Generic Sensor Extra Classes</b> and relaunch Chrome. That exposes the raw <code>Magnetometer</code> API.</li>
+<li>Open this page from an HTTPS address in Chrome itself. AR and sensors are refused on plain HTTP and inside embedded previews.</li>
+</ol>
+<p class="note">iPhone Safari has neither WebXR AR nor raw magnetometer access, so only the preview runs there.</p></div>
+<div><h2>Map a space</h2><ol>
+<li>Hold the phone upright and start. Sweep slowly in overlapping passes about a hand's width apart.</li>
+<li>Begin away from metal so the background field is well sampled, then bring the phone close to whatever you're curious about. Fields from small sources fade within 20–30 cm.</li>
+<li>Switch the view to <b>anomaly</b> to subtract the median field. What's left is the local disturbance.</li>
+<li><b>Export</b> saves every raw sample as JSON for offline interpolation.</li>
+</ol></div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+<div><h2>What the arrows mean</h2>
+<p>Each arrow is one grid cell. It points along the average field measured in that cell, and its colour shows strength on the scale at the top of the screen, from blue (weak) to red (strong).</p>
+<p class="note">Positions come from AR tracking in metres. Field values are in microtesla, rotated from the phone's frame into the room's frame using the tracked orientation.</p></div>
+<div><h2>Known limits</h2><ul>
+<li>Android silently recalibrates the compass, which can shift readings mid-session.</li>
+<li>The sensor sits a few centimetres from the camera, and the phone's own parts bias it slightly.</li>
+<li>Only the static field maps cleanly. Mains-frequency fields and moving metal blur.</li>
+<li>The simulated magnet is a 3 A·m² dipole on top of a 52 µT Earth-like field dipping 70° downward.</li>
+</ul></div>
+</div></section>
+</main>
+
+<div id="stage" hidden></div>
+<div id="hud" hidden>
+<style>
+#stage{position:fixed;inset:0;background:#05091c}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));color:#eef1ff;font:15px/1.4 "Red Hat Text",system-ui,sans-serif}
+#hud .panel{pointer-events:auto;background:rgba(11,20,51,.84);border-radius:14px;padding:10px 12px;display:grid;gap:8px;max-width:640px;width:100%;margin:0 auto}
+.row{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;justify-content:space-between}
+#live{font:800 28px/1 "Red Hat Display",system-ui,sans-serif}
+#live small{font-size:14px;font-weight:500;color:#a9b3dd}
+#stat{color:#a9b3dd;font-size:14px}
+.scale{height:10px;border-radius:5px;background:linear-gradient(90deg,#3b4fd8,#4fc1c6,#f7e463,#e8452c)}
+.ends{display:flex;justify-content:space-between;gap:8px;color:#a9b3dd;font-size:13px;margin-top:4px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+#hud button{flex:1 1 auto;padding:0 12px}
+#hud button.on{background:#e8452c;border-color:#e8452c}
+</style>
+<div class="panel">
+<div class="row"><div id="live"><span id="liveN">–</span> <small id="liveU">µT</small></div><div id="stat">Starting…</div></div>
+<div><div class="scale"></div><div class="ends"><span id="lo">–</span><span id="modeLbl">Total field</span><span id="hi">–</span></div></div>
+</div>
+<div class="panel"><div class="btns">
+<button id="rec" class="on">Recording</button>
+<button id="mode">View: total</button>
+<button id="grid">Grid 5 cm</button>
+<button id="clr">Clear</button>
+<button id="exp">Export</button>
+<button id="exit">Exit</button>
+</div></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const STOPS = [[0x3b,0x4f,0xd8],[0x4f,0xc1,0xc6],[0xf7,0xe4,0x63],[0xe8,0x45,0x2c]];
+function rgbAt(t){
+  t = Math.min(1, Math.max(0, t || 0)) * 3;
+  const i = Math.min(2, Math.floor(t)), f = t - i, a = STOPS[i], b = STOPS[i+1];
+  return [0,1,2].map(k => a[k] + (b[k]-a[k]) * f);
+}
+
+/* ---------- hero illustration: traced dipole field lines ---------- */
+function drawField(){
+  const svg = $('field'), cx = 200, cy = 150, a = 50;
+  const poles = [[cx+a, cy, 1], [cx-a, cy, -1]];
+  const E = (x, y) => {
+    let ex = 0, ey = 0;
+    for (const [px, py, q] of poles){ const dx = x-px, dy = y-py, r = Math.hypot(dx, dy) + 1e-6, k = q/(r*r*r); ex += dx*k; ey += dy*k; }
+    return [ex, ey];
+  };
+  let out = '';
+  const N = 22;
+  for (let i = 0; i < N; i++){
+    const th = (i + 0.5) / N * 2 * Math.PI;
+    let x = cx + a + 7*Math.cos(th), y = cy + 7*Math.sin(th);
+    const pts = [[x, y]];
+    for (let s = 0; s < 900; s++){
+      const [ex, ey] = E(x, y), m = Math.hypot(ex, ey) || 1;
+      x += 3*ex/m; y += 3*ey/m; pts.push([x, y]);
+      if (Math.hypot(x-(cx-a), y-cy) < 6 || x < -40 || x > 440 || y < -40 || y > 340) break;
+    }
+    const c = rgbAt((1 - Math.cos(th)) / 2).map(Math.round);
+    const path = f => 'M' + pts.map(([px, py]) => f(px).toFixed(1) + ' ' + py.toFixed(1)).join('L');
+    out += `<path d="${path(px => px)}" stroke="rgb(${c})"/>`;
+    if (Math.hypot(x-(cx-a), y-cy) >= 6) out += `<path d="${path(px => 2*cx - px)}" stroke="rgb(${c})"/>`;
+  }
+  const L = cx-a-16, W = 2*(a+16);
+  svg.innerHTML = `<g fill="none" stroke-width="2.2" stroke-linecap="round" opacity=".95">${out}</g>
+  <ellipse cx="${cx}" cy="${cy+30}" rx="${a+22}" ry="6" fill="#000" opacity=".25"/>
+  <rect x="${L}" y="${cy-17}" width="${W/2}" height="34" rx="4" fill="#3b4fd8"/>
+  <rect x="${cx}" y="${cy-17}" width="${W/2}" height="34" rx="4" fill="#e8452c"/>
+  <rect x="${L}" y="${cy-17}" width="${W}" height="8" rx="4" fill="#fff" opacity=".18"/>
+  <g font-family="Red Hat Display,system-ui,sans-serif" font-weight="800" font-size="17" fill="#fff" text-anchor="middle">
+  <text x="${cx-(a+16)/2}" y="${cy+6}">S</text><text x="${cx+(a+16)/2}" y="${cy+6}">N</text></g>`;
+}
+drawField();
+
+if (typeof THREE === 'undefined'){
+  $('goPrev').disabled = true;
+  $('msg').textContent = 'The 3D library failed to load. Check the connection and reload.';
+} else {
+
+/* ---------- scene ---------- */
+const MAX = 8000, GRIDS = [0.03, 0.05, 0.1];
+let gi = 1, vox = GRIDS[gi];
+const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.xr.enabled = true;
+$('stage').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.01, 50);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x3a4270, 1.0));
+const sun = new THREE.DirectionalLight(0xffffff, 0.5); sun.position.set(1, 2, 1); scene.add(sun);
+
+const geo = new THREE.ConeGeometry(0.5, 1, 8);
+const arrows = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({color: 0xffffff}), MAX);
+arrows.setColorAt(0, new THREE.Color(1, 1, 1));
+arrows.count = 0; arrows.frustumCulled = false; scene.add(arrows);
+const live = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({color: 0xffffff})); live.visible = false; scene.add(live);
+const magnet = new THREE.Group();
+{
+  const g = new THREE.BoxGeometry(0.04, 0.016, 0.016);
+  const n = new THREE.Mesh(g, new THREE.MeshLambertMaterial({color: 0xe8452c})); n.position.x = 0.02;
+  const s = new THREE.Mesh(g, new THREE.MeshLambertMaterial({color: 0x3b4fd8})); s.position.x = -0.02;
+  magnet.add(n, s); magnet.visible = false; scene.add(magnet);
+}
+const floor = new THREE.GridHelper(2, 20, 0x3b4fd8, 0x26336b); floor.position.y = -0.3; floor.visible = false; scene.add(floor);
+
+/* ---------- state ---------- */
+let samples = [], cells = new Map(), list = [], bg = null, anomaly = false, recording = true, dirty = false;
+let frameN = 0, mode = null, lastMode = null, session = null, sensor = null, magRead = null, magFresh = false;
+let trackingOK = true, dipPlaced = false, controls = null, pt = 0, lo = 40, hi = 60;
+const clock = new THREE.Clock();
+const dip = new THREE.Vector3(), mvec = new THREE.Vector3(3, 0, 0);       // A·m², bar lying along +X (N end)
+const earth = new THREE.Vector3(0, -48.9, -17.8);                           // µT: 52 µT, 70° dip
+const UP = new THREE.Vector3(0, 1, 0), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), B = new THREE.Vector3();
+const camPos = new THREE.Vector3(), camQ = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), sc = new THREE.Vector3(), col = new THREE.Color();
+
+function scaleColor(t, c){ const [r, g, b] = rgbAt(t); return c.setRGB(r/255, g/255, b/255); }
+const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2;
+
+/* simulated field: Earth + point dipole, µT */
+function simField(p, out){
+  v1.copy(p).sub(dip);
+  const d = Math.max(v1.length(), 0.03); v1.normalize();
+  out.copy(v1).multiplyScalar(3 * mvec.dot(v1)).sub(mvec).multiplyScalar(0.1 / (d*d*d)).add(earth);
+  out.x += gauss()*0.4; out.y += gauss()*0.4; out.z += gauss()*0.4;
+  return out;
+}
+
+/* ---------- binning ---------- */
+function bin(px, py, pz, bx, by, bz){
+  const k = Math.floor(px/vox) + ',' + Math.floor(py/vox) + ',' + Math.floor(pz/vox);
+  let c = cells.get(k);
+  if (!c){
+    if (list.length >= MAX) return;
+    c = {px: 0, py: 0, pz: 0, bx: 0, by: 0, bz: 0, n: 0}; cells.set(k, c); list.push(c);
+  }
+  c.px += px; c.py += py; c.pz += pz; c.bx += bx; c.by += by; c.bz += bz; c.n++;
+  dirty = true;
+}
+function addSample(p, b, t){
+  if (samples.length < 7 * 300000) samples.push(t, p.x, p.y, p.z, b.x, b.y, b.z);
+  bin(p.x, p.y, p.z, b.x, b.y, b.z);
+}
+function rebin(){
+  cells.clear(); list.length = 0;
+  for (let i = 0; i < samples.length; i += 7) bin(samples[i+1], samples[i+2], samples[i+3], samples[i+4], samples[i+5], samples[i+6]);
+  dirty = true;
+}
+function resetData(){ samples = []; cells.clear(); list.length = 0; bg = null; arrows.count = 0; pt = 0; dirty = true; }
+
+function median(arr){
+  const s = Float64Array.from(arr).sort(), n = s.length;
+  return n ? (n % 2 ? s[(n-1)/2] : (s[n/2-1] + s[n/2]) / 2) : 0;
+}
+const pct = (s, p) => s[Math.min(s.length-1, Math.floor(p * (s.length-1)))];
+
+function rebuild(){
+  dirty = false;
+  const n = list.length;
+  if (n >= 8){
+    bg = bg || new THREE.Vector3();
+    bg.set(median(list.map(c => c.bx/c.n)), median(list.map(c => c.by/c.n)), median(list.map(c => c.bz/c.n)));
+  } else bg = null;
+  const vals = new Float64Array(n), L = vox * 0.85;
+  for (let i = 0; i < n; i++){
+    const c = list[i];
+    B.set(c.bx/c.n, c.by/c.n, c.bz/c.n);
+    if (anomaly && bg) B.sub(bg);
+    const m = B.length(); vals[i] = m;
+    if (m > 1e-9) q1.setFromUnitVectors(UP, B.divideScalar(m)); else q1.identity();
+    v1.set(c.px/c.n, c.py/c.n, c.pz/c.n);
+    m4.compose(v1, q1, sc.set(L*0.22, L, L*0.22));
+    arrows.setMatrixAt(i, m4);
+  }
+  const s = Float64Array.from(vals).sort();
+  if (anomaly){ lo = 0; hi = Math.max(2, n ? pct(s, 0.95) : 2); }
+  else {
+    lo = n ? pct(s, 0.05) : 40; hi = n ? pct(s, 0.95) : 60;
+    if (hi - lo < 5){ const mid = (hi + lo) / 2; lo = mid - 2.5; hi = mid + 2.5; }
+  }
+  for (let i = 0; i < n; i++) arrows.setColorAt(i, scaleColor((vals[i] - lo) / (hi - lo), col));
+  arrows.count = n;
+  arrows.instanceMatrix.needsUpdate = true;
+  if (arrows.instanceColor) arrows.instanceColor.needsUpdate = true;
+  $('lo').textContent = lo.toFixed(1) + ' µT';
+  $('hi').textContent = hi.toFixed(1) + ' µT';
+  $('modeLbl').textContent = anomaly ? (bg ? 'Anomaly (field minus median)' : 'Anomaly: needs 8+ cells') : 'Total field';
+}
+
+function showLive(pos, b, size){
+  live.position.copy(pos);
+  v1.copy(b); if (anomaly && bg) v1.sub(bg);
+  const m = v1.length();
+  if (m > 1e-9) live.quaternion.setFromUnitVectors(UP, v1.divideScalar(m));
+  live.scale.set(size*0.22, size, size*0.22);
+  scaleColor((m - lo) / (hi - lo), live.material.color);
+  live.visible = true;
+  if (frameN % 6 === 0){
+    $('liveN').textContent = m.toFixed(1);
+    $('liveU').textContent = anomaly && bg ? 'µT anomaly' : 'µT here';
+  }
+}
+
+function status(){
+  $('stat').textContent = (recording ? 'Recording' : 'Paused') + ' · ' +
+    (samples.length/7).toLocaleString() + ' samples · ' + list.length.toLocaleString() + ' cells' +
+    (list.length >= MAX ? ' (full)' : '') + (mode !== 'prev' && !trackingOK ? ' · tracking lost' : '');
+}
+function tick(){
+  frameN++;
+  if (dirty && frameN % 10 === 0) rebuild();
+  if (frameN % 6 === 0) status();
+}
+
+/* ---------- AR ---------- */
+function placeDipole(){
+  v1.set(0, 0, -1).applyQuaternion(camQ); v1.y = 0;
+  if (v1.lengthSq() < 1e-6) v1.set(0, 0, -1);
+  v1.normalize();
+  dip.copy(camPos).addScaledVector(v1, 0.6); dip.y -= 0.35;
+  magnet.position.copy(dip); magnet.visible = true; dipPlaced = true;
+}
+function arFrame(t, frame){
+  const pose = frame && frame.getViewerPose(renderer.xr.getReferenceSpace());
+  if (pose){
+    const tr = pose.transform;
+    camPos.set(tr.position.x, tr.position.y, tr.position.z);
+    camQ.set(tr.orientation.x, tr.orientation.y, tr.orientation.z, tr.orientation.w);
+    trackingOK = !pose.emulatedPosition;
+    let got = false;
+    if (mode === 'sim'){ if (!dipPlaced) placeDipole(); simField(camPos, B); got = true; }
+    else if (magFresh && magRead){ magFresh = false; B.set(magRead[0], magRead[1], magRead[2]).applyQuaternion(camQ); got = true; }
+    if (got){
+      if (recording && trackingOK) addSample(camPos, B, +(t/1000).toFixed(3));
+      v2.set(0, -0.04, -0.3).applyQuaternion(camQ).add(camPos);
+      showLive(v2, B, 0.06);
+    }
+  }
+  tick();
+  renderer.render(scene, camera);
+}
+function startSensor(){
+  return new Promise((res, rej) => {
+    try { sensor = new Magnetometer({frequency: 60, referenceFrame: 'screen'}); }
+    catch (e){ rej(e); return; }
+    sensor.addEventListener('reading', () => {
+      if (sensor && sensor.x != null){ magRead = [sensor.x, sensor.y, sensor.z]; magFresh = true; }
+    });
+    sensor.addEventListener('error', e => {
+      const err = e.error || {};
+      $('stat').textContent = 'Magnetometer error: ' + (err.name || 'unknown');
+      rej(err);
+    });
+    sensor.addEventListener('activate', () => res(), {once: true});
+    sensor.start();
+    setTimeout(res, 2000);
+  });
+}
+async function startAR(sim){
+  const hud = $('hud');
+  let s;
+  try {
+    s = await navigator.xr.requestSession('immersive-ar', {requiredFeatures: ['local'], optionalFeatures: ['dom-overlay'], domOverlay: {root: hud}});
+  } catch (e){ $('msg').textContent = 'Could not start AR: ' + (e.message || e.name); return; }
+  mode = lastMode = sim ? 'sim' : 'ar';
+  resetData(); dipPlaced = false; magnet.visible = false; floor.visible = false; scene.background = null;
+  session = s; hud.hidden = false; $('exit').textContent = 'Exit AR'; setRec(true);
+  s.addEventListener('end', onEnd);
+  renderer.xr.setReferenceSpaceType('local');
+  await renderer.xr.setSession(s);
+  if (!sim){
+    try { await startSensor(); }
+    catch (e){ $('msg').textContent = 'Magnetometer failed to start: ' + (e.name || e.message || 'unknown error'); s.end(); return; }
+  }
+  renderer.setAnimationLoop(arFrame);
+}
+function onEnd(){
+  renderer.setAnimationLoop(null);
+  session = null;
+  if (sensor){ try { sensor.stop(); } catch (e){} sensor = null; }
+  magRead = null; magFresh = false;
+  finish();
+}
+
+/* ---------- preview ---------- */
+function lissajous(t, o){ return o.set(0.42*Math.sin(6*t), 0.28*Math.sin(10.2*t + 1), 0.42*Math.sin(7.86*t + 0.5)); }
+function prevFrame(){
+  const dt = Math.min(clock.getDelta(), 0.05);
+  controls.update();
+  for (let k = 0; k < 4; k++){
+    pt += dt * 0.15;
+    lissajous(pt, v2); simField(v2, B);
+    if (recording) addSample(v2, B, +pt.toFixed(4));
+  }
+  showLive(v2, B, 0.09);
+  tick();
+  renderer.render(scene, camera);
+}
+function resize(){
+  if (renderer.xr.isPresenting) return;
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+function startPreview(){
+  mode = lastMode = 'prev';
+  resetData(); setRec(true);
+  $('landing').hidden = true; $('stage').hidden = false; $('hud').hidden = false; $('exit').textContent = 'Back';
+  dip.set(0, 0, 0); magnet.position.copy(dip); magnet.visible = true; floor.visible = true;
+  scene.background = new THREE.Color(0x05091c);
+  camera.position.set(0.75, 0.5, 0.85);
+  if (!controls){
+    controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; controls.minDistance = 0.2; controls.maxDistance = 4;
+  }
+  controls.target.set(0, 0, 0); controls.update();
+  resize(); clock.getDelta();
+  renderer.setAnimationLoop(prevFrame);
+}
+function finish(){
+  renderer.setAnimationLoop(null);
+  $('stage').hidden = true; $('hud').hidden = true; $('landing').hidden = false;
+  magnet.visible = false; floor.visible = false; live.visible = false; scene.background = null;
+  mode = null;
+  const n = samples.length / 7;
+  $('expL').hidden = !n;
+  if (n) $('msg').textContent = 'Last session: ' + n.toLocaleString() + ' samples in ' + list.length.toLocaleString() + ' cells.';
+}
+
+/* ---------- export ---------- */
+function exportJSON(){
+  const rows = [];
+  for (let i = 0; i < samples.length; i += 7) rows.push(samples.slice(i, i+7).map(x => +x.toFixed(4)));
+  const data = {
+    app: 'magnetic-field-mapper', version: 1,
+    source: {ar: 'AR, measured', sim: 'AR, simulated magnet', prev: 'preview, simulated'}[lastMode] || 'unknown',
+    units: {t: 's', position: 'm', field: 'uT'},
+    frame: 'WebXR local reference space, +Y up (preview: magnet at origin)',
+    grid_m: vox, columns: ['t', 'px', 'py', 'pz', 'bx', 'by', 'bz'], samples: rows
+  };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type: 'application/json'}));
+  a.download = 'magnetic-field-samples.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+/* ---------- controls ---------- */
+function setRec(on){ recording = on; const b = $('rec'); b.textContent = on ? 'Recording' : 'Paused'; b.classList.toggle('on', on); }
+$('rec').addEventListener('click', () => setRec(!recording));
+$('mode').addEventListener('click', () => { anomaly = !anomaly; $('mode').textContent = anomaly ? 'View: anomaly' : 'View: total'; rebuild(); });
+$('grid').addEventListener('click', () => { gi = (gi + 1) % GRIDS.length; vox = GRIDS[gi]; $('grid').textContent = 'Grid ' + Math.round(vox*100) + ' cm'; rebin(); rebuild(); });
+$('clr').addEventListener('click', () => { resetData(); rebuild(); });
+$('exp').addEventListener('click', exportJSON);
+$('expL').addEventListener('click', exportJSON);
+$('exit').addEventListener('click', () => { if (session) session.end(); else finish(); });
+$('hud').addEventListener('beforexrselect', e => e.preventDefault());
+$('goAR').addEventListener('click', () => startAR(false));
+$('goSim').addEventListener('click', () => startAR(true));
+$('goPrev').addEventListener('click', startPreview);
+
+/* ---------- capability checks ---------- */
+function mark(id, ok, txt){ const e = $(id); e.textContent = txt; e.className = ok ? 'ok' : 'no'; }
+(async () => {
+  const sec = window.isSecureContext;
+  mark('ckSec', sec, sec ? 'Yes' : 'No: open over HTTPS');
+  let xr = false;
+  try { xr = !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')); } catch (e){}
+  mark('ckXR', xr, xr ? 'Available' : 'Not available here');
+  let mag = false, why = 'Not exposed: enable the flag below';
+  if ('Magnetometer' in window){
+    try { new Magnetometer({frequency: 10}); mag = true; } catch (e){ why = 'Blocked (' + e.name + ')'; }
+  }
+  mark('ckMag', mag, mag ? 'Available' : why);
+  $('goAR').disabled = !(xr && mag);
+  $('goSim').disabled = !xr;
+  if (!xr) $('msg').textContent = 'AR needs Chrome on an ARCore-supported Android phone. The preview works anywhere.';
+  else if (!mag) $('msg').textContent = 'AR works here. Enable the sensor flag to map real fields, or try the simulated magnet.';
+})();
+}
+}
+</script>
+</body>
+</html>
