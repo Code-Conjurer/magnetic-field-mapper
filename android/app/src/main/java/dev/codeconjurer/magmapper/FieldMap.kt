@@ -96,6 +96,19 @@ class FieldMap {
 
     fun snapshot(): FloatArray = s.copyOf(sampleCount * 7)
 
+    /** Cell centres, mean fields (3 floats each) and sample counts, for the source fitter. */
+    fun cells(): Triple<FloatArray, FloatArray, IntArray> {
+        val n = list.size
+        val p = FloatArray(3 * n); val b = FloatArray(3 * n); val c = IntArray(n)
+        for (i in 0 until n) {
+            val e = list[i]
+            p[3 * i] = (e.px / e.n).toFloat(); p[3 * i + 1] = (e.py / e.n).toFloat(); p[3 * i + 2] = (e.pz / e.n).toFloat()
+            b[3 * i] = (e.bx / e.n).toFloat(); b[3 * i + 1] = (e.by / e.n).toFloat(); b[3 * i + 2] = (e.bz / e.n).toFloat()
+            c[i] = e.n
+        }
+        return Triple(p, b, c)
+    }
+
     private fun median(n: Int, f: (Cell) -> Double): Float {
         val a = DoubleArray(n) { f(list[it]) }
         a.sort()

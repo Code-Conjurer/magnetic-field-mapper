@@ -12,6 +12,12 @@ https://github.com/Code-Conjurer/magnetic-field-mapper/releases/latest/download/
 
 It uses the uncalibrated magnetometer minus a bias frozen when you start (or tap Clear), so Android's background recalibration can't shift readings mid-session. Do a figure-8 wave before tapping Clear for a good baseline. Exports go to Downloads.
 
+### Source view
+
+The default view fits point dipoles to the map and draws field lines only from the sources it finds. Nothing is drawn until some cells stand above the background by more than the detection threshold (at least 3 µT, or 5× the noise). The fit solves the background field and the dipole moments exactly for any trial positions, and refines the positions with Levenberg–Marquardt. It adds up to 3 sources, each only if it clearly improves the fit.
+
+**Locked** means you can stop sampling: the fit explains ≥85% of the anomaly, every source's position uncertainty is under 1.5 cm, and the sources haven't moved over 3 consecutive fits (about 3 s). After that, more samples only refine the fit.
+
 ## Web modes
 
 - **Start AR mapping**: real magnetometer readings, rotated into room coordinates using WebXR pose tracking.

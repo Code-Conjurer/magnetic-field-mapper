@@ -50,6 +50,7 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var tvLo: TextView
     private lateinit var tvHi: TextView
     private lateinit var tvMode: TextView
+    private lateinit var tvFit: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,6 +68,7 @@ class MainActivity : Activity(), SensorEventListener {
         tvLo = findViewById(R.id.lo)
         tvHi = findViewById(R.id.hi)
         tvMode = findViewById(R.id.modeLbl)
+        tvFit = findViewById(R.id.fit)
         findViewById<View>(R.id.scale).background =
             GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, Palette.STOPS_ARGB).apply { cornerRadius = 12f }
 
@@ -87,21 +89,25 @@ class MainActivity : Activity(), SensorEventListener {
         }
         val mode = findViewById<Button>(R.id.mode)
         mode.setOnClickListener {
-            renderer.anomaly = !renderer.anomaly
+            renderer.view = (renderer.view + 1) % 3
             renderer.viewDirty = true
-            mode.text = if (renderer.anomaly) "View: anomaly" else "View: total"
+            mode.text = when (renderer.view) {
+                FieldRenderer.VIEW_SOURCES -> "View: sources"
+                FieldRenderer.VIEW_CELLS -> "View: cells"
+                else -> "View: anomaly"
+            }
         }
         val grid = findViewById<Button>(R.id.grid)
         grid.setOnClickListener {
             glView.queueEvent {
-                renderer.map.cycleGrid()
+                renderer.cycleGrid()
                 val cm = (renderer.map.vox * 100).roundToLong()
                 runOnUiThread { grid.text = "Grid $cm cm" }
             }
         }
         findViewById<Button>(R.id.clr).setOnClickListener {
             frozenBias = null // re-capture the calibration offset on the next reading
-            glView.queueEvent { renderer.map.clear() }
+            glView.queueEvent { renderer.clearAll() }
         }
         val sim = findViewById<Button>(R.id.sim)
         sim.setOnClickListener {
@@ -209,11 +215,13 @@ class MainActivity : Activity(), SensorEventListener {
     fun displayRotation(): Int =
         if (Build.VERSION.SDK_INT >= 30) (display?.rotation ?: 0) else windowManager.defaultDisplay.rotation
 
-    fun postStatus(live: Float, isAnomaly: Boolean, stat: String, lo: Float, hi: Float, mode: String) {
+    fun postStatus(live: Float, isAnomaly: Boolean, stat: String, fit: String, locked: Boolean, lo: Float, hi: Float, mode: String) {
         runOnUiThread {
             tvLive.text = if (live.isNaN()) "–" else String.format(Locale.US, "%.1f", live)
-            tvLiveU.text = if (isAnomaly) "µT anomaly" else "µT here"
+            tvLiveU.text = if (isAnomaly) "µT above background" else "µT here"
             tvStat.text = stat
+            tvFit.text = fit
+            tvFit.setTextColor(if (locked) 0xFF4FC1C6.toInt() else 0xFFF7E463.toInt())
             tvLo.text = String.format(Locale.US, "%.1f µT", lo)
             tvHi.text = String.format(Locale.US, "%.1f µT", hi)
             tvMode.text = mode

@@ -52,6 +52,15 @@
             android:textColor="#A9B3DD"
             android:textSize="14sp" />
 
+        <TextView
+            android:id="@+id/fit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="#F7E463"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
         <View
             android:id="@+id/scale"
             android:layout_width="match_parent"
@@ -108,7 +117,7 @@
             android:orientation="horizontal">
 
             <Button android:id="@+id/rec" style="@style/HudButton" android:text="Recording" />
-            <Button android:id="@+id/mode" style="@style/HudButton" android:text="View: total" />
+            <Button android:id="@+id/mode" style="@style/HudButton" android:text="View: sources" />
             <Button android:id="@+id/grid" style="@style/HudButton" android:text="Grid 5 cm" />
         </LinearLayout>
 
