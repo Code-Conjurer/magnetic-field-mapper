@@ -52,15 +52,6 @@
             android:textColor="#A9B3DD"
             android:textSize="14sp" />
 
-        <TextView
-            android:id="@+id/fit"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="#F7E463"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
         <View
             android:id="@+id/scale"
             android:layout_width="match_parent"
@@ -85,7 +76,7 @@
                 android:id="@+id/modeLbl"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Field strength, log scale"
+                android:text="Strength above background"
                 android:textColor="#A9B3DD"
                 android:textSize="13sp" />
 
@@ -117,7 +108,15 @@
             android:orientation="horizontal">
 
             <Button android:id="@+id/rec" style="@style/HudButton" android:text="Recording" />
+            <Button android:id="@+id/color" style="@style/HudButton" android:text="Colour: anomaly" />
             <Button android:id="@+id/clr" style="@style/HudButton" android:text="Clear" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
             <Button android:id="@+id/sim" style="@style/HudButton" android:text="Sim: off" />
             <Button android:id="@+id/exp" style="@style/HudButton" android:text="Export" />
         </LinearLayout>

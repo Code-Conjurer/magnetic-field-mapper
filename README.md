@@ -16,11 +16,9 @@ It uses the uncalibrated magnetometer minus a bias frozen when you start (or tap
 
 Raw samples are not kept. Each reading is folded into its 5 cm cell's running average, and a cell stops accepting readings after 24, so re-sweeping a covered area costs nothing. Memory is bounded by area covered (at most 20,000 cells, about 2 MB), not by time. Export writes one row per cell: position, mean field, spread and count.
 
-### Display: source fog
+### Display: fog from readings
 
-Nothing is drawn until a localized source is found: cells must stand above the background by more than the detection threshold (at least 3 µT, or 5× the noise). The app fits point dipoles (background and moments solved exactly, positions refined with Levenberg–Marquardt, up to 3 sources). It then renders each source as coloured fog drifting along its field lines from north pole to south pole, denser and warmer where the field is stronger, fading out where it drops below the threshold.
-
-**Locked** means you can stop sampling: the fit explains ≥85% of the anomaly, each source position is within 1.5 cm, and it has held still for 3 consecutive fits.
+Every sampled cell feeds the fog. Particles appear inside sampled cells, drift along the measured field direction (blended between neighbouring cells), and fade out at the edge of the sampled area. They're denser, faster and warmer in colour where the field is stronger. **Colour: anomaly** (default) scales colour by how far each cell stands above the median background, so local sources stand out; **Colour: total** scales by total field strength.
 
 ## Web modes
 

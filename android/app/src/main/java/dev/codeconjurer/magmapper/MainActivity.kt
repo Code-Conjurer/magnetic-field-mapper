@@ -50,7 +50,6 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var tvLo: TextView
     private lateinit var tvHi: TextView
     private lateinit var tvMode: TextView
-    private lateinit var tvFit: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,7 +67,6 @@ class MainActivity : Activity(), SensorEventListener {
         tvLo = findViewById(R.id.lo)
         tvHi = findViewById(R.id.hi)
         tvMode = findViewById(R.id.modeLbl)
-        tvFit = findViewById(R.id.fit)
         findViewById<View>(R.id.scale).background =
             GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, Palette.STOPS_ARGB).apply { cornerRadius = 12f }
 
@@ -86,6 +84,12 @@ class MainActivity : Activity(), SensorEventListener {
             renderer.recording = !renderer.recording
             rec.text = if (renderer.recording) "Recording" else "Paused"
             rec.isActivated = renderer.recording
+        }
+        val color = findViewById<Button>(R.id.color)
+        color.setOnClickListener {
+            renderer.anomaly = !renderer.anomaly
+            renderer.gridDirty = true
+            color.text = if (renderer.anomaly) "Colour: anomaly" else "Colour: total"
         }
         findViewById<Button>(R.id.clr).setOnClickListener {
             frozenBias = null // re-capture the calibration offset on the next reading
@@ -197,15 +201,14 @@ class MainActivity : Activity(), SensorEventListener {
     fun displayRotation(): Int =
         if (Build.VERSION.SDK_INT >= 30) (display?.rotation ?: 0) else windowManager.defaultDisplay.rotation
 
-    fun postStatus(live: Float, isAnomaly: Boolean, stat: String, fit: String, locked: Boolean, lo: Float, hi: Float) {
+    fun postStatus(live: Float, isAnomaly: Boolean, stat: String, lo: Float, hi: Float, mode: String) {
         runOnUiThread {
             tvLive.text = if (live.isNaN()) "–" else String.format(Locale.US, "%.1f", live)
             tvLiveU.text = if (isAnomaly) "µT above background" else "µT here"
             tvStat.text = stat
-            tvFit.text = fit
-            tvFit.setTextColor(if (locked) 0xFF4FC1C6.toInt() else 0xFFF7E463.toInt())
             tvLo.text = String.format(Locale.US, "%.1f µT", lo)
             tvHi.text = String.format(Locale.US, "%.1f µT", hi)
+            tvMode.text = mode
         }
     }
 
